@@ -13,6 +13,19 @@ chmod +x deploy.sh
 
 gcloud auth application-default login
 
+gcloud config configurations list 
+
+gcloud config configurations activate 
+
+export PROJECT_ID=YOUR_GCP_PROJECT_ID
+export GCLOUD_CONFIGURATION=YOUR_GCP_PROJECT_ID
+
+echo "PROJECT_ID: $PROJECT_ID"
+echo "GCLOUD_CONFIGURATION: $GCLOUD_CONFIGURATION"
+
+gcloud auth application-default login
+gcloud config configurations activate $GCLOUD_CONFIGURATION
+gcloud auth application-default set-quota-project $PROJECT_ID
 gcloud config configurations list
 
 gcloud init
