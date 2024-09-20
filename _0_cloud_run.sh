@@ -15,8 +15,6 @@ gcloud auth application-default login
 
 gcloud config configurations list 
 
-gcloud config configurations activate 
-
 export PROJECT_ID=YOUR_GCP_PROJECT_ID
 export GCLOUD_CONFIGURATION=YOUR_GCP_PROJECT_ID
 

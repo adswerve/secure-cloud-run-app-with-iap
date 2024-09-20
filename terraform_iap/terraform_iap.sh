@@ -1,3 +1,5 @@
+#PURPOSE: secure a Cloud Run app with IAP
+# Source: https://codelabs.developers.google.com/secure-serverless-application-with-identity-aware-proxy
 
 ############################################################################################
 # PART 1: SET UP
@@ -6,15 +8,13 @@ gcloud auth application-default login
 
 export GCLOUD_CONFIGURATION=YOUR_GCP_PROJECT_ID
 export PROJECT_ID=YOUR_GCP_PROJECT_ID
+export REGION=us-central1
+export CLOUD_RUN_SERVICE=cloud-run-service
 
 gcloud config configurations activate $GCLOUD_CONFIGURATION
 gcloud auth application-default set-quota-project $PROJECT_ID
 
-
 export PROJECT_NUMBER=$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')
-export REGION=us-central1
-export CLOUD_RUN_SERVICE=cloud-run-service
-
 
 # Log the values of the environment variables
 echo "PROJECT_ID: $PROJECT_ID"
@@ -132,6 +132,7 @@ echo "The IP address for 'demo-iap-ip' is: $ip"
 
 # Get service URL
 echo https://$ip.nip.io
+# https://34.117.116.251.nip.io
 
 # Verify the SSL certificate is ACTIVE
 gcloud compute ssl-certificates list --format='value(MANAGED_STATUS)'    
@@ -173,7 +174,11 @@ gcloud iap web add-iam-policy-binding \
 # https://console.cloud.google.com/security/iap?referrer=search&project=YOUR_GCP_PROJECT_ID
 
 
-
+gcloud iap web add-iam-policy-binding \
+    --resource-type=backend-services \
+    --service=demo-iap-backend \
+    --member=user:user@example.com \
+    --role='roles/iap.httpsResourceAccessor'
 
 
 ############################################################################################
