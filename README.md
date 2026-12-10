@@ -65,13 +65,14 @@ If you don't have an existing Cloud Run app:
 ### 2. Securing Cloud Run with IAP
 
 1. Navigate to the `iap` directory.
-2. In `main.tf`, set your `project_id` variable.
+2. In `main.tf`, set your `project_id` variable (and for production, set `custom_domain` to a domain you own instead of relying on `nip.io`).
 3. In `iap.sh`, configure the following variables:
    ```sh
    export GCLOUD_CONFIGURATION=your-gcloud-config
    export PROJECT_ID=your-project-id
    export REGION=your-preferred-region
    export CLOUD_RUN_SERVICE=your-cloud-run-service-name
+   export USER_EMAIL=your-email@example.com
    ```
 4. Execute the commands in `iap.sh` sequentially, following any manual steps as indicated in the comments. 
 - Only execute steps 1 - 5. Ignore step 6 "Cleanup" as it's optional. It's only needed if you need to remove all the resources you set up from your GCP project.
@@ -85,6 +86,8 @@ If you don't have an existing Cloud Run app:
 - Most of infrastructure deployment has been Terraformed. However, there are some steps which would require you to run some gcloud shell commmands. 
 - The SSL certificate provisioning can take up to 60 minutes. Be patient during this step.
 - After making changes to IAP permissions, it may take 5-7 minutes for them to take effect.
+- **Security**: Cloud Run is deployed privately (`--no-allow-unauthenticated`) with `--ingress internal-and-cloud-load-balancing`, and only the IAP service agent (`service-$PROJECT_NUMBER@gcp-sa-iap.iam.gserviceaccount.com`) is granted `roles/run.invoker`. Never bind `allUsers` or re-open `--ingress all` during cleanup.
+- **Custom Domain for Production**: `nip.io` is used by default only for quick demos. For production deployments, set `custom_domain` in `iap/main.tf` to a domain you own and point its DNS A record to the reserved static IP (`demo-iap-ip`). The HTTPS proxy enforces a `MODERN` SSL policy with TLS 1.2+.
 
 ## How to get your Cloud Run service URL
 
@@ -98,7 +101,7 @@ echo https://$ip.nip.io
   - Find the IP address you reserved
   - append .nip.io to your ip address
   
-- Example: `https://34.117.116.251.nip.io`
+- Example (demo only; use a custom domain in production): `https://203.0.113.10.nip.io`
 
 ## How to share your Cloud Run app with a user
 

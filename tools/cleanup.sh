@@ -63,6 +63,9 @@ gcloud compute forwarding-rules delete demo-iap-forwarding-rule --global --quiet
 # Delete target HTTPS proxy
 gcloud compute target-https-proxies delete demo-iap-http-proxy --quiet
 
+# Delete SSL policy
+gcloud compute ssl-policies delete demo-iap-ssl-policy --quiet
+
 # Delete SSL certificate
 gcloud compute ssl-certificates delete demo-iap-cert --global --quiet
 
@@ -81,10 +84,25 @@ gcloud compute network-endpoint-groups delete demo-iap-neg --region=$REGION --qu
 # Delete Cloud Run service
 # gcloud run services delete $CLOUD_RUN_SERVICE --region=$REGION --quiet
 
-# open the Cloud Run service URL
-gcloud run services update $CLOUD_RUN_SERVICE \
-    --ingress all \
-    --region $REGION
+# Revoke IAP service agent's Cloud Run Invoker binding and ensure public access remains disabled.
+# Keep --ingress internal-and-cloud-load-balancing (do NOT switch to --ingress all)
+# so removing IAP does not expose the Cloud Run service publicly.
+gcloud run services remove-iam-policy-binding "$CLOUD_RUN_SERVICE" \
+    --member="serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-iap.iam.gserviceaccount.com" \
+    --role="roles/run.invoker" \
+    --region="$REGION" \
+    --project="$PROJECT_ID" || true
+
+gcloud run services remove-iam-policy-binding "$CLOUD_RUN_SERVICE" \
+    --member="allUsers" \
+    --role="roles/run.invoker" \
+    --region="$REGION" \
+    --project="$PROJECT_ID" || true
+
+gcloud run services update "$CLOUD_RUN_SERVICE" \
+    --ingress internal-and-cloud-load-balancing \
+    --region "$REGION" \
+    --project "$PROJECT_ID"
 
 # Disable services
 gcloud services disable \

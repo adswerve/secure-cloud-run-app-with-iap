@@ -27,11 +27,19 @@ echo "CLOUD_RUN_SERVICE: $CLOUD_RUN_SERVICE"
 gcloud config configurations list
 
 ############################################################################################
-# PART 2: upate the Cloud Run service
+# PART 2: update the Cloud Run service
 ############################################################################################
-gcloud run services update $CLOUD_RUN_SERVICE \
+gcloud run services update "$CLOUD_RUN_SERVICE" \
     --ingress internal-and-cloud-load-balancing \
-    --region $REGION
+    --region "$REGION" \
+    --project "$PROJECT_ID"
+
+# Ensure public unauthenticated access (allUsers) is never bound so traffic cannot bypass IAP
+gcloud run services remove-iam-policy-binding "$CLOUD_RUN_SERVICE" \
+    --member="allUsers" \
+    --role="roles/run.invoker" \
+    --region="$REGION" \
+    --project="$PROJECT_ID" || true
 
 
 ############################################################################################
@@ -73,9 +81,11 @@ terraform apply
 ############################################################################################
 # https://codelabs.developers.google.com/secure-serverless-application-with-identity-aware-proxy?hl=en#4
 
-export USER_EMAIL=$(gcloud config list account --format "value(core.account)")
+# Require USER_EMAIL to be set (or fall back to the active gcloud account)
+export USER_EMAIL="${USER_EMAIL:-$(gcloud config list account --format 'value(core.account)')}"
+: "${USER_EMAIL:?Set USER_EMAIL to a valid Google account email before continuing}"
 
-echo $USER_EMAIL
+echo "$USER_EMAIL"
 
 # create an OAuth consent screen 
 gcloud alpha iap oauth-brands create \
@@ -105,9 +115,9 @@ export CLIENT_ID=${CLIENT_NAME##*/}
 export CLIENT_SECRET=$(gcloud alpha iap oauth-clients describe $CLIENT_NAME --format='value(secret)')
 
 
-echo $CLIENT_NAME
-echo $CLIENT_ID
-echo $CLIENT_SECRET
+echo "$CLIENT_NAME"
+echo "$CLIENT_ID"
+# Note: CLIENT_SECRET is intentionally not printed to stdout.
 
 
 # IAP screen gives this message: Use external identities for authorization
@@ -127,10 +137,20 @@ echo $CLIENT_SECRET
 ############################################################################################
 # https://codelabs.developers.google.com/secure-serverless-application-with-identity-aware-proxy?hl=en#5
 
+# Provision the IAP service agent (no-op if already provisioned) and grant it Cloud Run Invoker
+# so IAP can invoke the private (--no-allow-unauthenticated) Cloud Run service.
+gcloud beta services identity create --service=iap.googleapis.com --project="$PROJECT_ID"
+
+gcloud run services add-iam-policy-binding "$CLOUD_RUN_SERVICE" \
+    --member="serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-iap.iam.gserviceaccount.com" \
+    --role="roles/run.invoker" \
+    --region="$REGION" \
+    --project="$PROJECT_ID"
+
 # Enable IAP on the backend service
 gcloud iap web enable --resource-type=backend-services \
-    --oauth2-client-id=$CLIENT_ID \
-    --oauth2-client-secret=$CLIENT_SECRET \
+    --oauth2-client-id="$CLIENT_ID" \
+    --oauth2-client-secret="$CLIENT_SECRET" \
     --service=demo-iap-backend
 # WARNING: IAP has been enabled for a backend service that does not use HTTPS. Data sent from the Load Balancer to your VM will not be encrypted.
 # WARNING: IAP only protects requests that go through the Cloud Load Balancer. See the IAP documentation for important security best practices: https://cloud.google.com/iap/.
@@ -151,11 +171,11 @@ ip=$ip_info
 # Print the IP address to verify
 echo "The IP address for 'demo-iap-ip' is: $ip"
 
-# Get service URL
-# This will be the URL for your Clud Run service
-echo https://$ip.nip.io
+# Get service URL (for quick demos using nip.io; use a custom domain in production)
+# This will be the URL for your Cloud Run service
+echo "https://${ip}.nip.io"
 # Example
-# https://34.117.116.251.nip.io
+# https://203.0.113.10.nip.io
 # You can also obtain this URL manually
     # Search "IP Address" in GCP console, in the search field
     # Find the IP address you reserved
@@ -168,56 +188,33 @@ gcloud compute ssl-certificates list --format='value(MANAGED_STATUS)'
 # You can also verify that it's active in GCP UI:
 # https://console.cloud.google.com/net-services/loadbalancing/advanced/sslCertificates/details/demo-iap-cert?q=search&referrer=search&project=YOUR_GCP_PROJECT_ID
 
-# Add an IAM policy binding for the role of 'roles/iap.httpsResourceAccessor' for the user created in the previous step
-
-echo $USER_EMAIL
+# Add an IAM policy binding for the role of 'roles/iap.httpsResourceAccessor' for USER_EMAIL
+: "${USER_EMAIL:?Set USER_EMAIL (e.g., export USER_EMAIL=user@example.com) before running}"
+echo "$USER_EMAIL"
 
 gcloud iap web add-iam-policy-binding \
     --resource-type=backend-services \
     --service=demo-iap-backend \
-    --member=user:$USER_EMAIL \
+    --member="user:${USER_EMAIL}" \
     --role='roles/iap.httpsResourceAccessor'
 
 # Note: It takes 5-7 minutes for the changes to take effect. If you are presented with the sign in prompt wait and retry.
 
-# if you get this error
-# The IAP service account is not provisioned. Please follow the instructions to create service account and rectify IAP and Cloud Run setup: https://cloud.google.com/iap/docs/enabling-cloud-run
-# then try this
-gcloud beta services identity create --service=iap.googleapis.com --project=$PROJECT_ID
+# If you get an error such as "This site can't provide a secure connection (unsupported protocol)",
+# wait a few minutes for the managed SSL certificate and SSL policy to finish propagating.
 
-# if you get this error: 
-# This site can’t provide a secure connection
-# 34.117.32.167.nip.io uses an unsupported protocol.
-# then wait a couple of mins
-
-
-export USER_EMAIL=user@example.com
-
-echo $USER_EMAIL
-
-gcloud iap web add-iam-policy-binding \
-    --resource-type=backend-services \
-    --service=demo-iap-backend \
-    --member=user:$USER_EMAIL \
-    --role='roles/iap.httpsResourceAccessor'
-
-# You can add user manually here:
+# You can also add users manually in the GCP Console:
 # https://console.cloud.google.com/security/iap?referrer=search&project=YOUR_GCP_PROJECT_ID
-# Click a checkbox next to "demo-iap-backend". 
-# Click "Add prinipal"
-# Add them a role "IAP-secured Web App User"
+# Click the checkbox next to "demo-iap-backend", click "Add principal",
+# and grant the role "IAP-secured Web App User".
 
-## add another user
-
-export USER_EMAIL=firstname.lastname@domain.com
-
-echo $USER_EMAIL
-
-gcloud iap web add-iam-policy-binding \
-    --resource-type=backend-services \
-    --service=demo-iap-backend \
-    --member=user:$USER_EMAIL \
-    --role='roles/iap.httpsResourceAccessor'
+# To grant access to an additional user, set USER_EMAIL in your shell and run:
+#   export USER_EMAIL="<user-email>"
+#   gcloud iap web add-iam-policy-binding \
+#       --resource-type=backend-services \
+#       --service=demo-iap-backend \
+#       --member="user:${USER_EMAIL}" \
+#       --role='roles/iap.httpsResourceAccessor'
 
 ############################################################################################
 # PART 6: (OPTIONAL) CLEANUP
@@ -247,9 +244,25 @@ echo "Deleting OAuth clients..."
 delete_oauth_clients
 
 
-gcloud run services update $CLOUD_RUN_SERVICE \
-    --ingress all \
-    --region $REGION
+# Revoke IAP service agent's Cloud Run Invoker binding and ensure public access remains disabled.
+# Keep --ingress internal-and-cloud-load-balancing (do NOT switch to --ingress all)
+# so removing IAP does not expose the Cloud Run service publicly.
+gcloud run services remove-iam-policy-binding "$CLOUD_RUN_SERVICE" \
+    --member="serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-iap.iam.gserviceaccount.com" \
+    --role="roles/run.invoker" \
+    --region="$REGION" \
+    --project="$PROJECT_ID" || true
+
+gcloud run services remove-iam-policy-binding "$CLOUD_RUN_SERVICE" \
+    --member="allUsers" \
+    --role="roles/run.invoker" \
+    --region="$REGION" \
+    --project="$PROJECT_ID" || true
+
+gcloud run services update "$CLOUD_RUN_SERVICE" \
+    --ingress internal-and-cloud-load-balancing \
+    --region "$REGION" \
+    --project "$PROJECT_ID"
 
 
 # OAuth consent screen
