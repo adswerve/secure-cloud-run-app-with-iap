@@ -14,34 +14,18 @@ gcloud auth application-default set-quota-project $PROJECT_ID
 
 gcloud config configurations list
 
-# --no-allow-unauthenticated
-
-gcloud run services remove-iam-policy-binding $CLOUD_RUN_SERVICE \
+# Ensure public unauthenticated access (allUsers) is removed so only authenticated IAM principals can access the service
+gcloud run services remove-iam-policy-binding "$CLOUD_RUN_SERVICE" \
     --member="allUsers" \
     --role="roles/run.invoker" \
-    --region=$REGION
+    --region="$REGION" \
+    --project="$PROJECT_ID" || true
 
-# this is not needed
-# gcloud run services add-iam-policy-binding $CLOUD_RUN_SERVICE \
-#     --member="allAuthenticatedUsers" \
-#     --role="roles/run.invoker" \
-#     --region=$REGION
-# wait for 1-2 mins for this to kick
-
-# --allow-unauthenticated
-gcloud run services add-iam-policy-binding $CLOUD_RUN_SERVICE  \
-    --member="allUsers" \
-    --role="roles/run.invoker" \
-    --region=$REGION
-
-# this is not needed
-# gcloud run services remove-iam-policy-binding $CLOUD_RUN_SERVICE \
-#     --member="allAuthenticatedUsers" \
-#     --role="roles/run.invoker" \
-#     --region=$REGION
+# Note: Do NOT grant roles/run.invoker to allUsers; gcloud run services proxy
+# attaches your authenticated IAM credentials automatically.
 
 # https://cloud.google.com/sdk/gcloud/reference/run/services/proxy
-gcloud run services proxy $CLOUD_RUN_SERVICE --port=8080  --region=$REGION
+gcloud run services proxy "$CLOUD_RUN_SERVICE" --port=8080 --region="$REGION" --project="$PROJECT_ID"
 
 
 # DESCRIPTION

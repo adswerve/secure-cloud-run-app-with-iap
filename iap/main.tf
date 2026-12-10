@@ -24,8 +24,10 @@ variable "cloud_run_service" {
   default = "cloud-run-service"
 }
 
-variable "user_email" {
-    default = "user@example.com"
+variable "custom_domain" {
+  type        = string
+  default     = ""
+  description = "Custom domain you own (recommended for production) pointing to the reserved static IP. If left empty, falls back to <static_ip>.nip.io for quick demos only."
 }
 
 # Enable required APIs
@@ -72,11 +74,24 @@ resource "google_compute_global_address" "static_ip" {
   name = "demo-iap-ip"
 }
 
+# Create SSL Policy enforcing TLS 1.2+ with modern cipher suites
+resource "google_compute_ssl_policy" "ssl_policy" {
+  name            = "demo-iap-ssl-policy"
+  profile         = "MODERN"
+  min_tls_version = "TLS_1_2"
+}
+
 # Create SSL Certificate
+# SECURITY NOTE: nip.io is a third-party wildcard DNS service intended ONLY for
+# quick demos and testing. For production deployments, set `var.custom_domain`
+# to a domain you control and configure its DNS A record to point to the
+# reserved static IP (`demo-iap-ip`).
 resource "google_compute_managed_ssl_certificate" "ssl_cert" {
   name = "demo-iap-cert"
   managed {
-    domains = ["${google_compute_global_address.static_ip.address}.nip.io"]
+    domains = [
+      var.custom_domain != "" ? var.custom_domain : "${google_compute_global_address.static_ip.address}.nip.io"
+    ]
   }
 }
 
@@ -85,6 +100,7 @@ resource "google_compute_target_https_proxy" "https_proxy" {
   name             = "demo-iap-http-proxy"
   url_map          = google_compute_url_map.url_map.id
   ssl_certificates = [google_compute_managed_ssl_certificate.ssl_cert.id]
+  ssl_policy       = google_compute_ssl_policy.ssl_policy.id
 }
 
 # Create Forwarding Rule
